@@ -1,0 +1,102 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["acp_demux"]
+
+[project]
+name = "acp-demux"
+version = "0.0.1"
+description = "Host one long-lived ACP agent process behind many WebSocket clients"
+requires-python = ">=3.12"
+
+dependencies = [
+  "websockets>=15"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pyright==1.1.411",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov",
+    "coverage",
+    "black == 26.5.1",
+    "isort == 8.0.1",
+    "pylint == 4.0.6",
+]
+
+[project.scripts]
+acp-demux = "acp_demux.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--cov --cov-report=term"
+filterwarnings = [
+]
+xfail_strict = true
+log_level = "INFO"
+
+[tool.coverage.run]
+# __init__.py and __main__.py are import glue: their statements are the
+# re-exports and the `python -m` shim, exercised only at import time.
+omit = [
+  "tests/*",
+  "acp_demux/__init__.py",
+  "acp_demux/__main__.py",
+]
+source = ["acp_demux"]
+data_file = "coverage-report/.coverage"
+
+[tool.coverage.report]
+skip_covered = true
+sort = "cover"
+fail_under = 90
+precision = 2
+exclude_lines = [
+  "pragma: exclude coverage",
+  "pragma: no cover",
+]
+
+[tool.coverage.html]
+directory = 'coverage-report'
+
+[tool.coverage.xml]
+output = "coverage-report/coverage-report.xml"
+
+
+[tool.black]
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+
+[tool.pyright]
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+exclude = [".venv/**", "**/__pycache__", "**./.*", "build/**", "check_test_refs.py"]
+
+[tool.pylint.messages_control]
+disable = [
+  "too-few-public-methods",
+  "too-many-arguments",
+  "too-many-positional-arguments",
+  "too-many-instance-attributes",
+  "too-many-locals",
+  "too-many-branches",
+  "too-many-statements",
+  "too-many-public-methods",
+  "too-many-lines",
+  "too-many-return-statements",
+  "too-many-nested-blocks",
+  "duplicate-code",
+  "fixme",
+]
+enable = [
+  "useless-suppression",
+]
