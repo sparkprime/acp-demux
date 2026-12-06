@@ -1,4 +1,4 @@
-"""Start-up, initialization, and the both-die rule (DESIGN 5.1, 5.2, 13).
+"""Start-up, initialization, and the both-die rule.
 
 The server comes up initialized before it listens, answers every client's
 ``initialize`` from the one cached exchange, and dies with the agent — while

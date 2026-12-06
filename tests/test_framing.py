@@ -1,4 +1,4 @@
-"""Frame-level rules (DESIGN 5.3, 6): what the server answers itself.
+"""Frame-level rules: what the server answers itself.
 
 Bad frames never reach the agent and never break the connection: each gets
 its JSON-RPC error (with a null id, since the sender's id is untrustworthy)

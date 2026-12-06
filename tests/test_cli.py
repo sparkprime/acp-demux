@@ -1,4 +1,4 @@
-"""The command line (DESIGN 9.2): flags to config to exit status.
+"""The command line: flags to config to exit status.
 
 The contract: 0 on a requested shutdown, the agent's status (or 1) when the
 agent died, 2 for usage or start-up errors. The key never comes from a
@@ -62,7 +62,7 @@ async def test_defaults_map_onto_the_config() -> None:
 
 
 async def test_flags_map_onto_the_config(tmp_path: Path) -> None:
-    """Each flag lands in the place the design says."""
+    """Each flag lands in its ServerConfig field."""
     key_file = tmp_path / "key"
     key_file.write_text("sekrit\n")
     caps_file = tmp_path / "caps.json"

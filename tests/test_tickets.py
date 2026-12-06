@@ -1,4 +1,4 @@
-"""The ticket exchange (DESIGN 8.3a): a credential a browser can carry.
+"""The ticket exchange: a credential a browser can carry.
 
 Tickets are the browser's only way past an authenticator: ``POST /ticket``
 with the real secret in a header returns a random single-use token, and the

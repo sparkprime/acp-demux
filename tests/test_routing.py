@@ -1,4 +1,4 @@
-"""Id rewriting and blind forwarding (DESIGN 5.4, 5.5).
+"""Id rewriting and blind forwarding.
 
 Two clients choosing the same ids must not collide on the one stdio stream:
 every client request gets a fresh server id and the response gets its

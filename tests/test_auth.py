@@ -1,4 +1,4 @@
-"""Authentication and network exposure (DESIGN 8.2-8.5).
+"""Authentication and network exposure.
 
 Authentication runs during the HTTP handshake: a failure is a plain HTTP
 answer and never becomes a WebSocket. On loopback the server runs with no

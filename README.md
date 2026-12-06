@@ -24,7 +24,13 @@ Its main client is [agent-mission-control](https://github.com/sparkprime/agent-m
 
 ## Running it
 
-Use a virtualenv (typically `.venv`, managed with uv) and activate it before running anything. Install the package with its dev dependencies, then:
+The package is on PyPI, so running it is only:
+
+```bash
+pip install acp-demux        # or: uv tool install acp-demux
+```
+
+To work on a checkout, use a virtualenv (typically `.venv`, managed with uv) and activate it before running anything. Install the package with its dev dependencies, then:
 
 ```bash
 ./format.sh          # isort + black over tests and the package

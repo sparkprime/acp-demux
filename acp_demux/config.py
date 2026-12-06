@@ -78,11 +78,11 @@ class Limits:
     ping_interval: float = 20.0
     ping_timeout: float = 20.0
     shutdown_grace: float = 5.0
-    # Held notifications for a session that has no entry yet (5.7 in the
-    # design): per unknown id, at most this many messages and this long.
+    # Held notifications for a session that has no entry yet: per unknown
+    # id, at most this many messages and this long.
     held_messages: int = 256
     held_seconds: float = 5.0
-    # Ticket exchange (8.3a in the design).
+    # Ticket exchange.
     ticket_ttl: float = 15.0
     ticket_capacity: int = 1000
     ticket_memory: float = 600.0

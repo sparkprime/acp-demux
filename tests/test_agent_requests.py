@@ -1,4 +1,4 @@
-"""Agent-initiated requests: broadcast, first-wins, redelivery (DESIGN 5.8).
+"""Agent-initiated requests: broadcast, first-wins, redelivery.
 
 The agent never learns a socket died, so a request pending when a tab died
 is never re-sent by the agent; the server keeps it and delivers it to

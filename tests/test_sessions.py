@@ -1,5 +1,5 @@
-"""Attach, detach, replay scoping, and the reload that kills nothing
-(DESIGN 5.5, 5.6, 5.9, 13) — the central behaviour of the server.
+"""Attach, detach, replay scoping, and the reload that kills nothing —
+the central behaviour of the server.
 
 A closed socket is nobody's business but the sockets': the session keeps
 running, another tab watching it is untouched, and a new connection can

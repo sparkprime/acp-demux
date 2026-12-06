@@ -1,5 +1,4 @@
-"""Child sessions: announced by subagent_update, never attached to
-(DESIGN 5.7).
+"""Child sessions: announced by subagent_update, never attached to.
 
 A child session entry exists only to name its parent: everything for the
 child resolves to the parent's root for routing, so tabs watching the parent

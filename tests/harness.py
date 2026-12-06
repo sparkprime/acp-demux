@@ -267,8 +267,8 @@ def unverified_ssl() -> ssl.SSLContext:
 
 
 def make_self_signed_cert(directory: str | Path) -> tuple[str, str]:
-    """A self-signed localhost certificate, as an operator would make one
-    (the DESIGN 8.4 recipe), generated fresh per test run."""
+    """A self-signed localhost certificate, as an operator would make one,
+    generated fresh per test run."""
     cert = os.path.join(directory, "cert.pem")
     key = os.path.join(directory, "key.pem")
     subprocess.run(

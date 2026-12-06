@@ -1,4 +1,4 @@
-"""Backpressure and limits (DESIGN 7).
+"""Backpressure and limits.
 
 Each bound exists to keep a failure local: a slow client is disconnected
 with 1013 (reconnect and resume is exactly the recovery ACP specifies), an
