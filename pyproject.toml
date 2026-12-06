@@ -8,7 +8,7 @@ include = ["acp_demux"]
 
 [project]
 name = "acp-demux"
-version = "0.0.1"
+version = "0.0.2"
 description = "Host one long-lived ACP agent process behind many WebSocket clients"
 requires-python = ">=3.12"
 
