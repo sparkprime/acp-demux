@@ -3,7 +3,7 @@
 One long-lived ACP agent process, shared by any number of WebSocket clients.
 
 ```bash
-acp-demux --port 4097 -- opencode acp
+acp-demux run --port 4097 -- opencode acp
 ```
 
 Its main client is [agent-mission-control](https://github.com/sparkprime/agent-mission-control), a browser app. A WebSocket connection is disposable; behind `acp-demux`, the ACP server stays running.
@@ -20,7 +20,8 @@ Its main client is [agent-mission-control](https://github.com/sparkprime/agent-m
 - **Loopback is safe by default.** On `127.0.0.1` the server runs with no flags, no auth and no TLS, admitting only browser pages from a default origin list (localhost on any port, the hosted mission control) and non-browser clients. A non-loopback bind without both TLS and an authenticator is refused outright.
 - **Browsers authenticate by ticket.** A browser cannot put a header on a WebSocket, but `fetch` can send any header: `POST /ticket` with the real secret returns a single-use, 15-second token the page presents as the `acp-ticket.<value>` subprotocol — never a query string. The exchange is wss-only, so a config pairing an authenticator with no TLS is refused at start-up. A spent ticket presented again is detected and the connection it created is closed.
 - **Backpressure fails small.** A slow client's bounded outbox closes that one socket with 1013 (reconnect-and-resume is exactly the recovery ACP specifies); an oversized frame closes with 1009; the agent's stdin queue is bounded, so a slow agent pushes back on clients, not on memory.
-- **A library with a command line.** Everything the CLI does is `ServerConfig`; the authenticator is an injected async protocol that sees the whole HTTP handshake, so OAuth, JWT or mTLS modules plug in without touching the server.
+- **Every command is in the log.** Each ACP message the router forwards is one info line — method, session, which connection — and each request's answer is logged with the time between routing it out and routing the answer back, so the log alone shows a session's flow and pace. `generate-log-config` writes the logging setup as editable JSON for when that is too much or too little.
+- **A library with a command line.** Everything the serving command does is `ServerConfig`; the two generators only write the built-in defaults — the logging setup and the advertised client capabilities — as editable JSON. The authenticator is an injected async protocol that sees the whole HTTP handshake, so OAuth, JWT or mTLS modules plug in without touching the server.
 
 ## Running it
 
@@ -38,13 +39,22 @@ To work on a checkout, use a virtualenv (typically `.venv`, managed with uv) and
 pytest               # the integration suite, with coverage enforced
 ```
 
-Serve an agent (see `acp-demux --help` for every flag):
+Serve an agent (see `acp-demux run --help` for every flag):
 
 ```bash
-acp-demux --port 4097 -- opencode acp                     # loopback, no setup
-ACP_DEMUX_KEY=… acp-demux --port 4097 \
+acp-demux run --port 4097 -- opencode acp                  # loopback, no setup
+ACP_DEMUX_KEY=… acp-demux run --port 4097 \
   --tls-cert cert.pem --tls-key key.pem \
   --allow-origin https://sparkprime.github.io -- opencode acp  # secured
+```
+
+The two defaults the server bakes in are one command away as editable JSON,
+and `run` takes both back as files:
+
+```bash
+acp-demux generate-log-config > log.json      # the logging setup (dictConfig)
+acp-demux generate-capabilities > caps.json   # the advertised client capabilities
+acp-demux run --log-config log.json --client-capabilities caps.json -- opencode acp
 ```
 
 ## Repository map
@@ -64,7 +74,8 @@ acp_demux/
   tickets.py         the single-use ticket store behind POST /ticket
   jsonrpc.py         parse / classify / build messages, error codes
   config.py          ServerConfig, AgentCommand, Limits, the default origins
-  cli.py             argparse -> ServerConfig -> run()
+  cli.py             click commands: run (flags -> ServerConfig -> run()),
+                     generate-log-config and generate-capabilities
   errors.py          AgentExited and StartupError, the two exit statuses
 tests/
   fake_agent.py      the scriptable ACP agent every test drives (FAKE_AGENT_*)

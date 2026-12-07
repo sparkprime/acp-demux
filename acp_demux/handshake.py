@@ -13,8 +13,9 @@ and a **fresh** one is asked with a v1-shaped request (an agent that rejected
 the first request may have closed the socket, and one that answered v1 never
 saw a v1 `clientInfo`). `--protocol-version` pins the shape and skips the
 probing. The capability set the server advertises is the set mission control
-sends, so it needs no change; `--client-capabilities` replaces it wholesale.
-See `docs/decisions/server-answers-initialize.md`.
+sends, so it needs no change; `--client-capabilities` replaces it wholesale
+(`acp-demux generate-capabilities` writes the default as an editable JSON
+file). See `docs/decisions/server-answers-initialize.md`.
 """
 
 from __future__ import annotations

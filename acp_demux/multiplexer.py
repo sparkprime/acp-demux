@@ -23,6 +23,11 @@ is sent, so traffic that names a session before its attach response can still
 be routed. A closed socket changes nothing for the agent: the connection is
 simply removed from the subscribers, the session keeps running, and a new
 connection can resume it.
+
+Every message the multiplexer routes is logged at info, so the log alone
+reconstructs a session's flow. A request's answer is logged with the time
+between routing the request out and routing its answer back (`started` on
+the pending), so the log shows the pace as well.
 """
 
 from __future__ import annotations
@@ -82,13 +87,16 @@ class AgentChannel(Protocol):
 
 @dataclass(slots=True)
 class PendingClientRequest:
-    """A client request in flight to the agent, keyed by the rewritten id."""
+    """A client request in flight to the agent, keyed by the rewritten id.
+    `started` is the clock reading when the request was routed out, so the
+    answer can be logged with its round-trip time."""
 
     connection: Connection
     original_id: int | str
     method: str
     session_id: str | None
     replays: bool = False
+    started: float = 0.0
 
 
 @dataclass(slots=True)
@@ -105,6 +113,7 @@ class PendingAgentRequest:
     session_id: str | None
     method: str
     raw: str
+    started: float = 0.0
     delivered_to: set["Connection"] = field(default_factory=set["Connection"])
 
 
@@ -223,6 +232,7 @@ class Multiplexer:
         elif msg.method == "initialize":
             reply = client_initialize_reply(self._handshake, msg)
             conn.channel.send(reply)
+            logger.info("initialize from %s answered from the cache", conn)
             answered = jsonrpc.parse(reply)
             if isinstance(answered, jsonrpc.Response) and answered.error is None:
                 conn.initialized = True
@@ -239,6 +249,9 @@ class Multiplexer:
         self, conn: Connection, msg: jsonrpc.Request, raw: str
     ) -> None:
         session_id = _session_id(msg.params)
+        logger.info(
+            "client request %s%s from %s", msg.method, _session_tag(session_id), conn
+        )
         root: Session | None = None
         if session_id is not None:
             root = self._root_of(session_id)
@@ -283,13 +296,18 @@ class Multiplexer:
                     # cancelling the work the others are watching, so the
                     # agent is not told.
                     root.subscribers.discard(conn)
+                    logger.info(
+                        "session/close from %s detached a viewer; %d remain",
+                        conn,
+                        len(root.subscribers),
+                    )
                     conn.channel.send(jsonrpc.result_text(msg.id, {}))
                     return
         if msg.method in ("session/new", "session/fork"):
             self._attaching_new += 1
         gw_id = next(self._next_id)
         pending = PendingClientRequest(
-            conn, msg.id, msg.method, session_id, self._replays(msg)
+            conn, msg.id, msg.method, session_id, self._replays(msg), self._clock()
         )
         self._pending_client[gw_id] = pending
         conn.pending[gw_id] = pending
@@ -311,6 +329,13 @@ class Multiplexer:
         # First response wins; the agent is answered unchanged, and every
         # other recipient has its prompt dismissed.
         del self._pending_agent[key]
+        logger.info(
+            "agent request %s%s answered by %s in %.3fs",
+            pending.method,
+            _session_tag(pending.session_id),
+            conn,
+            self._clock() - pending.started,
+        )
         await self._agent.send(raw)
         cancel = jsonrpc.dumps(
             {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"requestId": msg.id}}
@@ -322,6 +347,12 @@ class Multiplexer:
     async def _client_notification(
         self, conn: Connection, msg: jsonrpc.Notification, raw: str
     ) -> None:
+        logger.info(
+            "client notification %s%s from %s",
+            msg.method,
+            _session_tag(_session_id(msg.params)),
+            conn,
+        )
         if msg.method == CANCEL_METHOD:
             # Names the client's own id; translate to the rewritten id.
             requested = msg.params.get("requestId")
@@ -378,7 +409,26 @@ class Multiplexer:
         del self._pending_client[gw_id]
         conn = pending.connection
         conn.pending.pop(gw_id, None)
-        success = msg.error is None
+        error = msg.error
+        success = error is None
+        elapsed = self._clock() - pending.started
+        if success:
+            logger.info(
+                "client request %s%s from %s answered in %.3fs",
+                pending.method,
+                _session_tag(pending.session_id),
+                conn,
+                elapsed,
+            )
+        else:
+            logger.info(
+                "client request %s%s from %s failed in %.3fs: %s",
+                pending.method,
+                _session_tag(pending.session_id),
+                conn,
+                elapsed,
+                error.message,
+            )
         attach_held: list[str] = []
         redeliver_root: Session | None = None
         if pending.method in ("session/new", "session/fork"):
@@ -429,9 +479,20 @@ class Multiplexer:
                 key = jsonrpc.request_key(requested)
                 pending = self._pending_agent.pop(key, None)
                 if pending is not None:
+                    logger.info(
+                        "agent request %s%s cancelled after %.3fs",
+                        pending.method,
+                        _session_tag(pending.session_id),
+                        self._clock() - pending.started,
+                    )
                     for conn in pending.delivered_to:
                         conn.channel.send(raw)
             return
+        logger.info(
+            "agent notification %s%s",
+            msg.method,
+            _session_tag(_session_id(msg.params)),
+        )
         if msg.method == "session/update":
             update = msg.params.get("update")
             if isinstance(update, dict):
@@ -499,7 +560,9 @@ class Multiplexer:
                 )
                 return
         key = jsonrpc.request_key(msg.id)
-        pending = PendingAgentRequest(key, session_id, msg.method, raw)
+        pending = PendingAgentRequest(
+            key, session_id, msg.method, raw, started=self._clock()
+        )
         self._pending_agent[key] = pending
         targets: Iterable[Connection] = (
             root.subscribers if root is not None else self._connections
@@ -507,6 +570,12 @@ class Multiplexer:
         for conn in targets:
             pending.delivered_to.add(conn)
             conn.channel.send(raw)
+        logger.info(
+            "agent request %s%s delivered to %d connections",
+            msg.method,
+            _session_tag(session_id),
+            len(pending.delivered_to),
+        )
         # No subscribers: the request simply waits, and a connection that
         # attaches later (after its attach completes) receives it.
 
@@ -618,6 +687,12 @@ class Multiplexer:
 def _session_id(params: Mapping[str, Any]) -> str | None:
     value = params.get("sessionId")
     return value if isinstance(value, str) and value else None
+
+
+def _session_tag(session_id: str | None) -> str:
+    """`" session=<id>"` for log messages, or empty when the message names
+    no session."""
+    return f" session={session_id}" if session_id else ""
 
 
 def _result_session_id(msg: jsonrpc.Response) -> str | None:

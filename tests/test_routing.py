@@ -3,12 +3,15 @@
 Two clients choosing the same ids must not collide on the one stdio stream:
 every client request gets a fresh server id and the response gets its
 original id back. Notifications pass through untouched, and methods the
-server knows nothing about are simply forwarded.
+server knows nothing about are simply forwarded. Every forwarded command is
+visible in the info log, its request answers with the measured round trip.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 
 import pytest
 from harness import (
@@ -137,3 +140,41 @@ async def test_client_response_with_unknown_id_is_dropped() -> None:
             # The server must not crash; it still answers a later request.
             response = await request(ws, 5, "session/list")
             assert response["result"] == {"sessions": []}
+
+
+async def test_every_routed_command_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Each command that goes through is one info line — method, session,
+    connection — and a request's answer is logged with the round trip
+    measured between routing out and routing back."""
+    files = Files()
+    async with started(make_config(files, protocol_version=1), files) as handle:
+        async with connect(handle.ws_url) as ws:
+            with caplog.at_level(logging.INFO, logger="acp_demux.multiplexer"):
+                await initialize(ws)
+                new = await request(ws, 1, "session/new")
+                session_id = new["result"]["sessionId"]
+                await request(
+                    ws,
+                    2,
+                    "session/prompt",
+                    {"sessionId": session_id, "prompt": []},
+                )
+            texts = [record.getMessage() for record in caplog.records]
+            assert any("answered from the cache" in text for text in texts)
+            assert any(
+                "client request session/new from <connection" in text for text in texts
+            )
+            assert any(
+                f"client request session/prompt session={session_id} from" in text
+                for text in texts
+            )
+            assert any(
+                f"agent notification session/update session={session_id}" in text
+                for text in texts
+            )
+            answered = [
+                text for text in texts if re.search(r"answered in \d+\.\d{3}s$", text)
+            ]
+            assert len(answered) == 2  # session/new and session/prompt

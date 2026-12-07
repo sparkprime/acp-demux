@@ -3,12 +3,15 @@
 The agent never learns a socket died, so a request pending when a tab died
 is never re-sent by the agent; the server keeps it and delivers it to
 whoever attaches next. Among several recipients the first response wins and
-the losers get `$/cancel_request`, which dismisses their prompt.
+the losers get `$/cancel_request`, which dismisses their prompt. The info
+log carries each delivery and the winning answer with its round trip.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
+import re
 from typing import Any
 
 import pytest
@@ -234,3 +237,44 @@ async def test_agent_cancel_reaches_the_recipients() -> None:
             await answer(tab_a, permission["id"], {"outcome": "selected"})
             response = await expect_response(tab_a, 1)
             assert "result" in response
+
+
+async def test_agent_commands_are_logged_with_timing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An agent request is logged when routed out (with the delivery count)
+    and again when the first answer is routed back, with the measured round
+    trip in between."""
+    files = Files()
+    config = make_config(files, env={"FAKE_AGENT_PERMISSION": "1"}, protocol_version=1)
+    async with started(config, files) as handle:
+        async with connect(handle.ws_url) as ws:
+            await initialize(ws)
+            session_id = await new_session(ws)
+            with caplog.at_level(logging.INFO, logger="acp_demux.multiplexer"):
+                await send(
+                    ws,
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "session/prompt",
+                        "params": {"sessionId": session_id, "prompt": []},
+                    },
+                )
+                permission = await await_permission(ws)
+                await answer(ws, permission["id"], {"outcome": "selected"})
+                await expect_response(ws, 1)
+            texts = [record.getMessage() for record in caplog.records]
+            assert any(
+                f"agent request session/request_permission session={session_id}"
+                " delivered to 1 connections" in text
+                for text in texts
+            )
+            assert any(
+                re.search(
+                    rf"agent request session/request_permission session={session_id}"
+                    r" answered by <connection \d+> in \d+\.\d{3}s",
+                    text,
+                )
+                for text in texts
+            )
