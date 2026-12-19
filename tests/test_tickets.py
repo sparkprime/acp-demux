@@ -12,7 +12,6 @@ sends one and the binding is checked against it.
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 from typing import Any
 
@@ -33,9 +32,9 @@ from harness import (
 
 from acp_demux.auth import (
     AuthenticationError,
+    BearerKeyAuth,
     HandshakeRequest,
     Principal,
-    SharedKeyAuth,
 )
 from acp_demux.config import ServerConfig
 
@@ -44,16 +43,11 @@ pytestmark = pytest.mark.asyncio
 ORIGIN = "https://app.example"
 
 
-def basic(user: str, key: str) -> str:
-    """The Authorization header value for HTTP Basic credentials."""
-    return "Basic " + base64.b64encode(f"{user}:{key}".encode()).decode()
-
-
 def tls_key_config(files: Files, **overrides: Any) -> ServerConfig:
     """The standard secured setup: wss plus a shared key."""
     cert, key = make_self_signed_cert(files.dir)
     kwargs: dict[str, Any] = {
-        "authenticator": SharedKeyAuth("sekrit"),
+        "authenticator": BearerKeyAuth("sekrit"),
         "ssl": server_ssl(str(cert), str(key)),
         "allowed_origins": (ORIGIN,),
         "protocol_version": 1,
@@ -65,7 +59,7 @@ def tls_key_config(files: Files, **overrides: Any) -> ServerConfig:
 async def get_ticket(url: str, key: str, origin: str = ORIGIN) -> dict[str, Any]:
     """The browser's first step: fetch with the real secret in a header."""
     status, _, body = await http_request(
-        "POST", url, headers={"Authorization": basic("user", key), "Origin": origin}
+        "POST", url, headers={"Authorization": f"Bearer {key}", "Origin": origin}
     )
     assert status == 200, body
     return json.loads(body)
@@ -97,7 +91,7 @@ async def test_ticket_round_trip_over_wss() -> None:
         async with connect(
             handle.wss_url,
             ssl=unverified_ssl(),
-            additional_headers={"Authorization": basic("user", "sekrit")},
+            additional_headers={"Authorization": "Bearer sekrit"},
         ) as ws:
             await initialize(ws)
 
@@ -195,7 +189,7 @@ async def test_tickets_are_wss_only_and_can_be_disabled() -> None:
         status, _, _ = await http_request(
             "POST",
             f"https://127.0.0.1:{handle.port}/ticket",
-            headers={"Authorization": basic("user", "sekrit"), "Origin": ORIGIN},
+            headers={"Authorization": "Bearer sekrit", "Origin": ORIGIN},
         )
         assert status == 404
 
@@ -217,7 +211,7 @@ async def test_ticket_endpoint_cors_for_allowed_origins() -> None:
         status, headers, _ = await http_request(
             "POST",
             f"https://127.0.0.1:{handle.port}/ticket",
-            headers={"Authorization": basic("user", "sekrit"), "Origin": ORIGIN},
+            headers={"Authorization": "Bearer sekrit", "Origin": ORIGIN},
         )
         assert status == 200
         assert headers["access-control-allow-origin"] == ORIGIN
@@ -225,7 +219,7 @@ async def test_ticket_endpoint_cors_for_allowed_origins() -> None:
             "POST",
             f"https://127.0.0.1:{handle.port}/ticket",
             headers={
-                "Authorization": basic("user", "sekrit"),
+                "Authorization": "Bearer sekrit",
                 "Origin": "https://evil.example",
             },
         )

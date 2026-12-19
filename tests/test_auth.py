@@ -29,10 +29,10 @@ from harness import (
 
 from acp_demux.auth import (
     AuthenticationError,
+    BearerKeyAuth,
     HandshakeRequest,
     HttpResponse,
     Principal,
-    SharedKeyAuth,
 )
 from acp_demux.config import ServerConfig
 from acp_demux.errors import StartupError
@@ -69,41 +69,37 @@ async def test_no_auth_accepts_on_loopback() -> None:
             assert result["protocolVersion"] == 1
 
 
-async def test_shared_key_checks_basic_credentials() -> None:
-    """No header and a wrong key are 401; the right key connects. A
-    configured username is enforced as well."""
+async def test_bearer_key_checks_the_token() -> None:
+    """Bearer: no header, a wrong token and a Basic credential are all
+    401; the key alone connects, with no username part to send."""
     files = Files()
-    config = secure_config(files, authenticator=SharedKeyAuth("sekrit"))
+    config = secure_config(files, authenticator=BearerKeyAuth("sekrit"))
     async with started(config, files) as handle:
         with pytest.raises(websockets.exceptions.InvalidStatus) as no_header:
             async with secure_connect(handle):
                 pass
         assert no_header.value.response.status_code == 401
-        assert no_header.value.response.headers.get("WWW-Authenticate") is not None
+        assert (
+            no_header.value.response.headers.get("WWW-Authenticate")
+            == 'Bearer realm="acp-demux"'
+        )
         with pytest.raises(websockets.exceptions.InvalidStatus) as wrong:
             async with secure_connect(
-                handle, additional_headers={"Authorization": basic("u", "nope")}
+                handle, additional_headers={"Authorization": "Bearer nope"}
             ):
                 pass
         assert wrong.value.response.status_code == 401
+        with pytest.raises(websockets.exceptions.InvalidStatus) as basic_creds:
+            async with secure_connect(
+                handle, additional_headers={"Authorization": basic("u", "sekrit")}
+            ):
+                pass
+        assert basic_creds.value.response.status_code == 401
         async with secure_connect(
-            handle, additional_headers={"Authorization": basic("anybody", "sekrit")}
+            handle, additional_headers={"Authorization": "Bearer sekrit"}
         ) as ws:
             result = await initialize(ws)
             assert result["protocolVersion"] == 1
-
-    files = Files()
-    config = secure_config(files, authenticator=SharedKeyAuth("sekrit", user="alice"))
-    async with started(config, files) as handle:
-        with pytest.raises(websockets.exceptions.InvalidStatus):
-            async with secure_connect(
-                handle, additional_headers={"Authorization": basic("bob", "sekrit")}
-            ):
-                pass
-        async with secure_connect(
-            handle, additional_headers={"Authorization": basic("alice", "sekrit")}
-        ) as ws:
-            await initialize(ws)
 
 
 class HeaderAuth:
@@ -267,7 +263,7 @@ async def test_authenticator_without_tls_is_refused() -> None:
     start-up — on loopback, and with --insecure."""
     files = Files()
     config = make_config(
-        files, authenticator=SharedKeyAuth("sekrit"), protocol_version=1
+        files, authenticator=BearerKeyAuth("sekrit"), protocol_version=1
     )
     server = AcpDemuxServer(config)
     with pytest.raises(StartupError, match="authenticator without TLS"):
@@ -278,7 +274,7 @@ async def test_authenticator_without_tls_is_refused() -> None:
         files,
         host="0.0.0.0",
         insecure=True,
-        authenticator=SharedKeyAuth("sekrit"),
+        authenticator=BearerKeyAuth("sekrit"),
         protocol_version=1,
     )
     server = AcpDemuxServer(config)

@@ -48,6 +48,9 @@ ACP_DEMUX_KEY=… acp-demux run --port 4097 \
   --allow-origin https://sparkprime.github.io -- opencode acp  # secured
 ```
 
+Clients present that key as a bare `Authorization: Bearer` token — no
+username, because ACP is a single-user protocol.
+
 The two defaults the server bakes in are one command away as editable JSON,
 and `run` takes both back as files:
 
@@ -70,7 +73,7 @@ acp_demux/
   agent_process.py   the subprocess: framing, stderr tail, group shutdown
   handshake.py       the one initialize exchange and the cached client answer
   auth.py            the injected protocols: Authenticator, HttpEndpoints,
-                     Principal, and the built-ins (NoAuth, SharedKeyAuth)
+                     Principal, and the built-ins (NoAuth, BearerKeyAuth)
   tickets.py         the single-use ticket store behind POST /ticket
   jsonrpc.py         parse / classify / build messages, error codes
   config.py          ServerConfig, AgentCommand, Limits, the default origins

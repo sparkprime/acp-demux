@@ -12,12 +12,11 @@ is how browser-only credential flows reach the server.
 The server's job ends at "who may connect"; sessions are not partitioned by
 principal (see `docs/decisions/one-agent-many-sockets.md`). The built-in
 implementations are :class:`NoAuth` (loopback default) and
-:class:`SharedKeyAuth` (HTTP Basic, one shared key).
+:class:`BearerKeyAuth` (one shared key over HTTP Bearer).
 """
 
 from __future__ import annotations
 
-import base64
 import hmac
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
@@ -25,18 +24,16 @@ from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 __all__ = [
     "AuthenticationError",
     "Authenticator",
+    "BearerKeyAuth",
     "HandshakeRequest",
     "Headers",
     "HttpEndpoints",
     "HttpResponse",
     "NoAuth",
     "Principal",
-    "SharedKeyAuth",
 ]
 
-_WWW_AUTHENTICATE_BASIC = [
-    ("WWW-Authenticate", 'Basic realm="acp-demux", charset="UTF-8"')
-]
+_WWW_AUTHENTICATE_BEARER = [("WWW-Authenticate", 'Bearer realm="acp-demux"')]
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,9 +156,10 @@ class NoAuth:
         return Principal(subject="anonymous")
 
 
-class SharedKeyAuth:
-    """One shared key, HTTP Basic: the password is the key, the username is
-    ignored unless `user` is given.
+class BearerKeyAuth:
+    """One shared key over HTTP Bearer: the key is the whole credential,
+    and there is no username to send — ACP is a single-user protocol
+    (`docs/decisions/key-as-bearer-token.md`).
 
     Non-browser clients put the credential on the WebSocket handshake itself;
     a browser cannot, and exchanges it for a one-time ticket at `POST /ticket`
@@ -171,28 +169,14 @@ class SharedKeyAuth:
     constant-time.
     """
 
-    def __init__(self, key: str, user: str | None = None) -> None:
+    def __init__(self, key: str) -> None:
         self._key = key
-        self._user = user
 
     async def authenticate(self, request: HandshakeRequest) -> Principal:
-        """Check the Basic credential; any mismatch rejects with 401."""
+        """Check the Bearer token; any mismatch rejects with 401."""
         header = request.headers.get("Authorization")
-        if header is None or not header.startswith("Basic "):
-            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BASIC)
-        try:
-            decoded = base64.b64decode(header[6:].strip(), validate=True).decode(
-                "utf-8"
-            )
-        except (ValueError, UnicodeDecodeError) as exc:
-            raise AuthenticationError(
-                401, "Unauthorized", _WWW_AUTHENTICATE_BASIC
-            ) from exc
-        user, sep, password = decoded.partition(":")
-        if not sep:
-            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BASIC)
-        if not hmac.compare_digest(password, self._key):
-            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BASIC)
-        if self._user is not None and not hmac.compare_digest(user, self._user):
-            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BASIC)
-        return Principal(subject=user or "user")
+        if header is None or not header.startswith("Bearer "):
+            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BEARER)
+        if not hmac.compare_digest(header[7:].strip(), self._key):
+            raise AuthenticationError(401, "Unauthorized", _WWW_AUTHENTICATE_BEARER)
+        return Principal(subject="user")

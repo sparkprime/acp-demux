@@ -30,7 +30,7 @@ from typing import Any, Mapping, Sequence, cast
 
 import click
 
-from acp_demux.auth import NoAuth, SharedKeyAuth
+from acp_demux.auth import BearerKeyAuth, NoAuth
 from acp_demux.config import AgentCommand, Limits, ServerConfig
 from acp_demux.errors import StartupError
 from acp_demux.handshake import (
@@ -145,12 +145,7 @@ def cli() -> None:
 @click.option(
     "--key-file",
     metavar="FILE",
-    help="require this shared key (HTTP Basic password; needs --tls-cert/--tls-key)",
-)
-@click.option(
-    "--key-user",
-    metavar="NAME",
-    help="also require this HTTP Basic username (default: any)",
+    help="require this shared key as a Bearer token (needs --tls-cert/--tls-key)",
 )
 @click.option("--no-tickets", is_flag=True, help="disable the POST /ticket endpoint")
 @click.option(
@@ -226,7 +221,6 @@ def run(
     tls_cert: str | None,
     tls_key: str | None,
     key_file: str | None,
-    key_user: str | None,
     no_tickets: bool,
     allow_origin: tuple[str, ...],
     insecure: bool,
@@ -252,7 +246,6 @@ def run(
             tls_cert=tls_cert,
             tls_key=tls_key,
             key_file=key_file,
-            key_user=key_user,
             no_tickets=no_tickets,
             allow_origin=allow_origin,
             insecure=insecure,
@@ -331,7 +324,6 @@ def build_config(
     tls_cert: str | None = None,
     tls_key: str | None = None,
     key_file: str | None = None,
-    key_user: str | None = None,
     no_tickets: bool = False,
     allow_origin: Sequence[str] = (),
     insecure: bool = False,
@@ -359,7 +351,7 @@ def build_config(
             key = handle.read().strip()
     if key is None:
         key = os.environ.get(KEY_ENV) or None
-    authenticator = SharedKeyAuth(key, key_user) if key else NoAuth()
+    authenticator = BearerKeyAuth(key) if key else NoAuth()
     ssl_context: ssl.SSLContext | None = None
     if (tls_cert is None) != (tls_key is None):
         raise StartupError("--tls-cert and --tls-key go together")

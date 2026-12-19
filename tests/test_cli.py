@@ -9,7 +9,6 @@ server accepts back: the logging setup and the client capabilities.
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -22,10 +21,10 @@ import pytest
 from harness import Files, agent_env, make_self_signed_cert
 
 from acp_demux.auth import (
+    BearerKeyAuth,
     HandshakeRequest,
     Headers,
     NoAuth,
-    SharedKeyAuth,
 )
 from acp_demux.cli import (
     build_config,
@@ -53,9 +52,9 @@ def parse(argv: list[str]) -> Any:
     return build_config(**params)
 
 
-def basic(user: str, key: str) -> str:
-    """The Authorization header value for HTTP Basic credentials."""
-    return "Basic " + base64.b64encode(f"{user}:{key}".encode()).decode()
+def bearer(key: str) -> str:
+    """The Authorization header value for a Bearer token."""
+    return f"Bearer {key}"
 
 
 async def test_defaults_map_onto_the_config() -> None:
@@ -100,8 +99,6 @@ async def test_flags_map_onto_the_config(tmp_path: Path) -> None:
             key,
             "--key-file",
             str(key_file),
-            "--key-user",
-            "alice",
             "--no-tickets",
             "--allow-origin",
             "https://a.example",
@@ -143,22 +140,20 @@ async def test_flags_map_onto_the_config(tmp_path: Path) -> None:
     assert config.limits.max_connections == 5
     assert config.limits.ping_interval == 7.0
     assert config.limits.shutdown_grace == 2.0
-    # The key file was read (stripped) into the shared-key authenticator.
+    # The key file was read (stripped) into the Bearer authenticator.
     authenticator = config.authenticator
-    assert isinstance(authenticator, SharedKeyAuth)
-    principal = await authenticator.authenticate(_handshake(basic("alice", "sekrit")))
-    assert principal.subject == "alice"
+    assert isinstance(authenticator, BearerKeyAuth)
+    principal = await authenticator.authenticate(_handshake(bearer("sekrit")))
+    assert principal.subject == "user"
 
 
 async def test_key_from_environment(monkeypatch: Any) -> None:
     """ACP_DEMUX_KEY is the alternative to --key-file."""
     monkeypatch.setenv("ACP_DEMUX_KEY", "envkey")
     config = parse(["--", "agent"])
-    assert isinstance(config.authenticator, SharedKeyAuth)
-    principal = await config.authenticator.authenticate(
-        _handshake(basic("u", "envkey"))
-    )
-    assert principal.subject == "u"
+    assert isinstance(config.authenticator, BearerKeyAuth)
+    principal = await config.authenticator.authenticate(_handshake(bearer("envkey")))
+    assert principal.subject == "user"
 
     monkeypatch.setenv("ACP_DEMUX_KEY", "")
     config = parse(["--", "agent"])
@@ -170,18 +165,6 @@ def _handshake(authorization: str) -> HandshakeRequest:
     return HandshakeRequest(
         method="GET", path="/", headers=Headers((("Authorization", authorization),))
     )
-
-
-async def test_key_user_is_enforced_by_shared_key(tmp_path: Path) -> None:
-    """The key file plus --key-user produce a username-checked Basic auth."""
-    key_file = tmp_path / "key"
-    key_file.write_text("sekrit")
-    config = parse(["--key-file", str(key_file), "--key-user", "alice", "--", "agent"])
-    assert isinstance(config.authenticator, SharedKeyAuth)
-    ok = await config.authenticator.authenticate(_handshake(basic("alice", "sekrit")))
-    assert ok.subject == "alice"
-    with pytest.raises(Exception):
-        await config.authenticator.authenticate(_handshake(basic("bob", "sekrit")))
 
 
 async def test_bad_usage_and_files_exit_two(tmp_path: Path, capsys: Any) -> None:

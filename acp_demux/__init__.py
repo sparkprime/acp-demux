@@ -27,12 +27,12 @@ is a single-tenant tool, and every authenticated client shares the agent.
 from acp_demux.auth import (
     AuthenticationError,
     Authenticator,
+    BearerKeyAuth,
     HandshakeRequest,
     HttpEndpoints,
     HttpResponse,
     NoAuth,
     Principal,
-    SharedKeyAuth,
 )
 from acp_demux.config import AgentCommand, Limits, ServerConfig
 from acp_demux.errors import AgentExited, StartupError
@@ -45,6 +45,7 @@ __all__ = [
     "AgentExited",
     "AuthenticationError",
     "Authenticator",
+    "BearerKeyAuth",
     "HandshakeRequest",
     "HandshakeResult",
     "HttpEndpoints",
@@ -53,7 +54,6 @@ __all__ = [
     "NoAuth",
     "Principal",
     "ServerConfig",
-    "SharedKeyAuth",
     "StartupError",
     "run",
 ]
